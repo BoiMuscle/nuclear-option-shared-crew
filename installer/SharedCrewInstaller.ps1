@@ -166,6 +166,7 @@ function Get-PluginDestination([string]$GameDir) {
 function Get-StagedFiles([string]$Archive, [string]$Work, [string]$Plugin, [switch]$Loader) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
     $files = @{}
+    $hasInstaller = $false
     try {
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName.Replace('\','/')
@@ -177,6 +178,11 @@ function Get-StagedFiles([string]$Archive, [string]$Work, [string]$Plugin, [swit
             } elseif ($name -ceq 'BepInEx/plugins/SharedCrew/README.md') {
                 if ($Plugin -ne 'BepInEx\plugins\SharedCrew\SharedCrew.dll') { continue }
                 $destination = 'BepInEx\plugins\SharedCrew\README.md'
+            } elseif ($name -ceq 'Install-SharedCrew.cmd') {
+                if ($hasInstaller) { throw "Duplicate file in the package: $name" }
+                $hasInstaller = $true
+                # This is the standalone download included for people sharing the ZIP.
+                continue
             } elseif (!$entry.Name) { continue }
             else { throw "Unexpected file in the mod package: $name" }
             if ($files.ContainsKey($destination)) { throw "Duplicate file in the package: $name" }

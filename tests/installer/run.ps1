@@ -75,7 +75,7 @@ try {
     $installed = Join-Path $game $pluginEntry
     Check ((Get-FileHash $installed).Hash -eq (Get-FileHash $modSource).Hash) 'Fresh DLL differs.'
     Check ((Test-ExistingLoader $game) -and $loaderDownloads -eq 1) 'Fresh loader failed.'
-    Write-Host 'PASS fresh install and secondary Steam library discovery'
+    Write-Host 'PASS legacy two-file package, fresh install and secondary Steam library discovery'
 
     $config = Join-Path $game 'doorstop_config.ini'
     [IO.File]::WriteAllText($config, 'existing configuration')
@@ -86,15 +86,30 @@ try {
     $custom = Join-Path $game 'BepInEx\plugins\SharedCrew.dll'
     [IO.File]::Move($installed, $custom)
     New-Assembly $modSource '1.2.3.0'
+    $archiveCmd = Join-Path $scratch 'embedded.cmd'
+    $ranCmd = Join-Path $scratch 'embedded-cmd-ran.txt'
+    [IO.File]::WriteAllText($archiveCmd, ('@echo ran > "' + $ranCmd + '"'))
+    $modEntries['Install-SharedCrew.cmd'] = $archiveCmd
     New-Zip $packageSource $modEntries
     $asset.digest = $null
     $checksum = (Get-FileHash -LiteralPath $packageSource).Hash
     Install-SharedCrew 'test/repo' $game
     Check ((Get-FileHash $custom).Hash -eq (Get-FileHash $modSource).Hash) 'Custom-location upgrade failed.'
     Check (![IO.File]::Exists($installed) -and [IO.File]::ReadAllText($other) -eq 'unrelated') 'Unrelated plugin or duplicate changed.'
+    Check (![IO.File]::Exists($ranCmd) -and !(Get-ChildItem -LiteralPath $game -Filter 'Install-SharedCrew.cmd' -Recurse -File)) 'Embedded installer was executed or installed in the game.'
     Write-Host 'PASS repeat installation, in-place upgrade, checksum fallback and config preservation'
 
     $before = (Get-FileHash $custom).Hash
+    $zip = [IO.Compression.ZipFile]::Open($packageSource, 'Update')
+    try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $archiveCmd, 'Install-SharedCrew.cmd') } finally { $zip.Dispose() }
+    $asset.digest = 'sha256:' + (Get-FileHash $packageSource).Hash
+    Expect-Failure { Install-SharedCrew 'test/repo' $game } '*Duplicate file in the package: Install-SharedCrew.cmd*'
+    $modEntries['nested/Install-SharedCrew.cmd'] = $archiveCmd
+    New-Zip $packageSource $modEntries
+    $asset.digest = 'sha256:' + (Get-FileHash $packageSource).Hash
+    Expect-Failure { Install-SharedCrew 'test/repo' $game } '*Unexpected file in the mod package: nested/Install-SharedCrew.cmd*'
+    $modEntries.Remove('nested/Install-SharedCrew.cmd')
+    Write-Host 'PASS three-file package accepts only the optional root installer'
     $asset.digest = 'sha256:' + ('0' * 64)
     Expect-Failure { Install-SharedCrew 'test/repo' $game } '*failed its SHA-256 check*'
     $modEntries['../unwanted.txt'] = $readme

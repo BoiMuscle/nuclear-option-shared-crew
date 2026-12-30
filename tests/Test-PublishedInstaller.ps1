@@ -66,9 +66,17 @@ try {
         try {
             $entry = $archive.GetEntry('BepInEx/plugins/SharedCrew/SharedCrew.dll')
             if (!$entry) { throw 'The release does not contain the expected mod.' }
+            $bundled = $archive.GetEntry('Install-SharedCrew.cmd')
+            if (!$bundled) { throw 'The release ZIP does not include its installer.' }
             $stream = $entry.Open()
             $sha = [Security.Cryptography.SHA256]::Create()
-            try { $expected = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+            try {
+                $expected = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
+                $cmdStream = $bundled.Open()
+                try { $cmdHash = [BitConverter]::ToString($sha.ComputeHash($cmdStream)).Replace('-', '') }
+                finally { $cmdStream.Dispose() }
+                if ("sha256:$cmdHash" -ine $cmdAsset[0].digest) { throw 'Bundled installer differs from the standalone asset.' }
+            }
             finally { $sha.Dispose(); $stream.Dispose() }
         } finally { $archive.Dispose() }
         $plugin = Join-Path $game 'BepInEx\plugins\SharedCrew\SharedCrew.dll'
