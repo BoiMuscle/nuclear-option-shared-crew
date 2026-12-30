@@ -1,0 +1,8 @@
+/dist/
+/artifacts/
+**/bin/
+**/obj/
+**/*.user
+*.local.md
+.vs/
+.env
