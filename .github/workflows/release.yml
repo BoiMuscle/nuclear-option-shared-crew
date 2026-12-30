@@ -1,0 +1,65 @@
+name: Publish releases
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  publish:
+    # PRs verify a temporary merge commit. Publication consumes only the tested
+    # branch artifacts; the publisher itself always comes from the default branch.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: ${{ github.event.workflow_run.head_branch == 'master' && 'publish-stable' || format('publish-preview-{0}', github.event.workflow_run.id) }}
+      queue: max
+    steps:
+      - name: Check out the trusted release publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download the exact assets from the successful CI attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/tested-assets
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish the verified assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/publish-release.ps1 -AssetDirectory (Join-Path $env:RUNNER_TEMP 'tested-assets')
+
+  verify-installation:
+    name: Install latest stable release on Windows
+    needs: publish
+    if: github.event.workflow_run.head_branch == 'master'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Test the public one-click installer against a disposable Steam folder
+        shell: pwsh
+        run: ./tests/Test-PublishedInstaller.ps1 -Repository $env:GITHUB_REPOSITORY

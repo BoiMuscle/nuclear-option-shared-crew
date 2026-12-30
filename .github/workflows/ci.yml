@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-build-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    # Only the proposed merge supplies the check required by master protection.
+    name: ${{ github.event_name == 'pull_request' && 'Build and regression' || 'Branch build and regression' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Determine build version
+        run: |
+          $base = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($base -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must contain a three-component numeric version.' }
+          "BUILD_VERSION=$base.$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
+
+      - name: Compile the mod for the game API
+        run: ./build.ps1 -UseReferenceContracts -Version $env:BUILD_VERSION
+
+      - name: Run crew protocol regressions
+        run: ./tests/run.ps1
+
+      - name: Prepare the release package and installer
+        run: ./scripts/Prepare-Release.ps1 -Version $env:BUILD_VERSION -Repository $env:GITHUB_REPOSITORY
+
+      - name: Run Windows installer regressions
+        run: ./tests/installer/run.ps1
+
+      - name: Retain tested release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/SharedCrew-${{ env.BUILD_VERSION }}.zip
+            dist/Install-SharedCrew.cmd
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

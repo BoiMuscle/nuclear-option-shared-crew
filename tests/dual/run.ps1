@@ -2,6 +2,7 @@
 param(
     [string]$GameDir = (Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common\Nuclear Option'),
     [string]$ResultsDir,
+    [string]$PluginFile,
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9 -]{0,48}$')][string]$Aircraft = 'Darkreach',
     [ValidateRange(0,190)][int]$StartSpeedMps,
     [ValidateRange(40,600)][int]$TimeoutSeconds = 180,
@@ -18,6 +19,12 @@ if (!$ResultsDir) { $ResultsDir = Join-Path $repo ('dist\dual-runs\' + (Get-Date
 if ([IO.Directory]::Exists($ResultsDir) -and (Get-ChildItem -LiteralPath $ResultsDir -Force)) { throw 'Choose an empty evidence directory.' }
 if (Get-Process -Name NuclearOption -ErrorAction SilentlyContinue) { throw 'A Nuclear Option session is already running.' }
 $results = [IO.Directory]::CreateDirectory($ResultsDir).FullName
+$plugin = Join-Path $repo 'dist\SharedCrew.dll'
+if ($PluginFile) {
+    # Snapshot the release before the local fixture setup can rebuild dist.
+    $plugin = Join-Path $results 'SharedCrew.dll'
+    Copy-Item -LiteralPath (Resolve-Path -LiteralPath $PluginFile) -Destination $plugin
+}
 $cache = Join-Path $scratch 'SharedCrewBuildCache'
 $compiler = Join-Path $cache 'Roslyn-4.8.0\tasks\net472\csc.exe'
 $loader = Join-Path $cache 'BepInEx-5.4.23.6'
@@ -72,7 +79,7 @@ function Install-Stage($Item) {
     $bep = [IO.Directory]::CreateDirectory((Join-Path $stage 'BepInEx')).FullName
     Copy-Item -LiteralPath (Join-Path $loader 'BepInEx\core') -Destination $bep -Recurse
     $plugins = [IO.Directory]::CreateDirectory((Join-Path $bep 'plugins')).FullName
-    Copy-Item -LiteralPath (Join-Path $repo 'dist\SharedCrew.dll') -Destination $plugins
+    Copy-Item -LiteralPath $plugin -Destination $plugins
     $refs = @(Get-ChildItem -LiteralPath (Join-Path $GameDir 'NuclearOption_Data\Managed') -Filter '*.dll' -File |
         ForEach-Object { '/reference:' + $_.FullName })
     $refs += @('BepInEx.dll','0Harmony.dll') | ForEach-Object { '/reference:' + (Join-Path $bep ('core\' + $_)) }
@@ -159,7 +166,7 @@ try {
         $items += $item
         Install-Stage $item
     }
-    Write-RunLog "Built two disposable retail copies for $Aircraft. ProcessOnly=$ProcessOnly"
+    Write-RunLog "Built two disposable retail copies for $Aircraft. ProcessOnly=$ProcessOnly. Plugin SHA256=$((Get-FileHash -LiteralPath $plugin).Hash)"
     foreach ($item in $items) {
         $log = Join-Path $item.Out 'Unity.log'
         $arguments = '-screen-fullscreen 0 -screen-width 800 -screen-height 600 -logFile "' + $log + '"'

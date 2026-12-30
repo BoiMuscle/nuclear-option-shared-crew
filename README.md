@@ -4,10 +4,9 @@ One player flies and one teammate operates the same aircraft’s weapons. The pi
 
 ## Install on both PCs
 
-1. Close Nuclear Option. In Steam, right-click the game and choose **Manage → Browse local files**.
-2. If you already use BepInEx 5, use your existing installation. For a new install, extract the Windows x64 archive from the [BepInEx 5.4.23.6 release](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) beside `NuclearOption.exe`.
-3. Extract `SharedCrew-0.1.1.zip` into that same game folder. The plugin should end up at `BepInEx/plugins/SharedCrew/SharedCrew.dll`. If you use Nuclear Option Mod Manager, you can instead import the standalone `SharedCrew.dll` using **Add from File**.
-4. Use the same Shared Crew build on both PCs. Disable other multicrew plugins for this session because they can also take control of the cockpit camera and weapons.
+Close Nuclear Option, download **Install-SharedCrew.cmd**, and double-click it on each player's Windows PC. It finds the Steam installation, installs BepInEx 5 x64 when needed, and installs the latest stable Shared Crew package. Run the same file again to update before flying together. [Download the one-click installer](https://github.com/BoiMuscle/nuclear-option-shared-crew/releases/latest/download/Install-SharedCrew.cmd)
+
+For a manual installation, open the game's folder using Steam's **Manage → Browse local files**. Install BepInEx 5 x64 if needed, then extract the release's `SharedCrew-*.zip` beside `NuclearOption.exe`. The plugin goes in `BepInEx/plugins/SharedCrew/SharedCrew.dll`. Both players should use the same build. Disable other multicrew plugins for the session because they can also take control of the cockpit camera and weapons. [Stable release and checksums](https://github.com/BoiMuscle/nuclear-option-shared-crew/releases/latest) · [BepInEx 5.4.23.6](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6)
 
 ## Fly together
 
@@ -33,6 +32,8 @@ Custom aircraft that expose the same pilot and weapon components use the same di
 
 ## Build and verification
 
+Develop on a branch from `master` and submit a pull request. GitHub Actions builds the plugin, runs regression tests and publishes releases. [Development and release workflow](CONTRIBUTING.md) · [GitHub Releases](https://github.com/BoiMuscle/nuclear-option-shared-crew/releases)
+
 On Windows, run `.\build.ps1` in the project folder. For a non-default Steam library, pass `-GameDir 'D:\SteamLibrary\steamapps\common\Nuclear Option'`. The build uses the managed assemblies in that installation and caches the compiler and BepInEx references in the temporary directory. It writes the plugin and install ZIP to `dist`.
 
 Run `.\tests\run.ps1` for the protocol tests. They exercise accepting and declining a seat, routing operator input, releasing a held trigger, dropping stale messages and disconnecting.
@@ -57,10 +58,10 @@ The test connects the two copies over localhost and sends the mod's seat message
 
 The install ZIP uses the Steam match roster and Steam peer messaging. The local test connection is compiled separately by the test runner. An online acceptance test requires two players with separate Steam accounts and access to the game in the same match. [Valve's multiplayer testing guidance](https://partner.steamgames.com/doc/store/testing)
 
-All ten stock multi-seat aircraft passed the F8 request, pilot acceptance, cockpit entry, weapon-station change and seat departure checks in the two-window fixture. For each aircraft, firing from the operator's window consumed ammunition in the pilot's game. The Ibis firing check used a 15 m/s mission start (`-StartSpeedMps 15`). The source project includes [the results and screenshots for each aircraft](tests/dual/RESULTS.md).
+All ten stock multi-seat aircraft passed the F8 request, pilot acceptance, cockpit entry, weapon-station change and seat departure checks in the two-window fixture. For each aircraft, firing from the operator's window consumed ammunition in the pilot's game. The Ibis firing check used a 15 m/s mission start (`-StartSpeedMps 15`). See the [results by aircraft](tests/dual/RESULTS.md).
 
 For a first multiplayer check, take a Cricket with the belly turret. Check that only the operator can fire, that both players see the same ammunition expenditure, and that the pilot can fire again after the operator leaves. A Darkreach with bombs exercises the same handoff with a different weapon type.
 
 ## If the panel does not appear
 
-F8 opens the panel after joining a Steam multiplayer match as a regular player. The key can be changed in `BepInEx/config/nuclearoption.sharedcrew.cfg`. Check `BepInEx/LogOutput.log` for `Shared Crew 0.1.1 ready`. If the plugin loads but the panel disappears on mission entry, check the `HideManagerGameObject` setting under `[Chainloader]` in `BepInEx/config/BepInEx.cfg`. Some Nuclear Option installations need it set to `true`. [BepInEx troubleshooting](https://docs.bepinex.dev/articles/user_guide/troubleshooting.html)
+F8 opens the panel after joining a Steam multiplayer match as a regular player. The key can be changed in `BepInEx/config/nuclearoption.sharedcrew.cfg`. Check `BepInEx/LogOutput.log` for the Shared Crew ready message and installed version. If the plugin loads but the panel disappears on mission entry, check the `HideManagerGameObject` setting under `[Chainloader]` in `BepInEx/config/BepInEx.cfg`. Some Nuclear Option installations need it set to `true`. [BepInEx troubleshooting](https://docs.bepinex.dev/articles/user_guide/troubleshooting.html)

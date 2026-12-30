@@ -11,7 +11,7 @@ namespace SharedCrew
     public sealed partial class SharedCrewPlugin : BaseUnityPlugin
     {
         private const string PluginId = "nuclearoption.sharedcrew";
-        internal const string Version = "0.1.1";
+        internal const string Version = SharedCrewBuild.Version;
         private readonly SeatLink link = new SeatLink();
         private readonly TriggerLease trigger = new TriggerLease();
         private readonly OperatorView view = new OperatorView();
