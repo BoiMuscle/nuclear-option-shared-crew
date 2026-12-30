@@ -156,7 +156,9 @@ try {
         $env:SHAREDCREW_GAME_DIR = Join-Path $scratch 'invalid folder'
         $env:SHAREDCREW_NO_PAUSE = '1'
         $output = & $cmd 2>&1
-        Check ($LASTEXITCODE -eq 1 -and ($output -join ' ') -like '*Select the game folder*') 'Generated CMD did not invoke the installer or preserve its exit code.'
+        $installerExit = $LASTEXITCODE
+        Check ($installerExit -eq 1) "Invalid-folder test expected installer exit 1, received $installerExit."
+        Check (($output -join ' ') -like '*Installation stopped. Select the game folder containing NuclearOption.exe and NuclearOption_Data.*') 'Generated CMD did not report the expected invalid-folder error.'
     } finally {
         $env:SHAREDCREW_GAME_DIR = $oldGame
         $env:SHAREDCREW_NO_PAUSE = $oldPause
@@ -168,3 +170,6 @@ try {
     }
     [IO.Directory]::Delete($scratch, $true)
 }
+
+# The final native command intentionally failed. A completed suite has its own exit status.
+exit 0
