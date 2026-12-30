@@ -164,6 +164,49 @@ try {
         $env:SHAREDCREW_NO_PAUSE = $oldPause
     }
     Write-Host 'PASS standalone generated CMD launched through Windows'
+
+    # Exercise the real CMD -> Windows PowerShell path when the parent supplies
+    # incompatible module paths. Network calls and the game process check use fixtures.
+    $sourceDir = [IO.Directory]::CreateDirectory((Join-Path $scratch 'launcher-source')).FullName
+    Copy-Item -LiteralPath (Join-Path $repo 'installer\New-Installer.ps1') -Destination $sourceDir
+    $fixtureCode = @'
+$fixtureDir = [IO.Path]::GetDirectoryName($env:SHAREDCREW_INSTALLER_FILE)
+if ($PSVersionTable.PSVersion.Major -ne 5 -or ($env:PSModulePath -split ';') -contains (Join-Path $fixtureDir 'PS7-only')) {
+    throw 'The CMD did not isolate the Windows PowerShell module path.'
+}
+function Get-FileHash { throw 'Get-FileHash is unavailable in this fixture.' }
+function Get-SharedCrewRelease {
+    $release = [IO.File]::ReadAllText((Join-Path $fixtureDir 'release.json')) | ConvertFrom-Json
+    return @{ Metadata = $release; Token = $null }
+}
+function Save-ReleaseAsset($Repository, $Asset, $Token, $Destination) {
+    [IO.File]::Copy((Join-Path $fixtureDir 'mod.zip'), $Destination)
+}
+function Save-BepInEx($Archive) { [IO.File]::Copy((Join-Path $fixtureDir 'bepinex.zip'), $Archive) }
+function Assert-GameClosed {}
+'@
+    $body = [IO.File]::ReadAllText((Join-Path $repo 'installer\SharedCrewInstaller.ps1'))
+    [IO.File]::WriteAllText((Join-Path $sourceDir 'SharedCrewInstaller.ps1'), ($body + [Environment]::NewLine + $fixtureCode))
+    [IO.File]::WriteAllText((Join-Path $scratch 'release.json'), (@{tag_name = 'v1.2.3'; assets = @($asset)} | ConvertTo-Json -Depth 4))
+    & (Join-Path $sourceDir 'New-Installer.ps1') -Repository 'test/repo' -OutputPath $cmd
+    $launcherGame = Join-Path $scratch 'launcher-game'
+    New-Game $launcherGame
+    $oldModules = $env:PSModulePath
+    try {
+        $env:PSModulePath = (Join-Path $scratch 'PS7-only') + ';' + $oldModules
+        $env:SHAREDCREW_GAME_DIR = $launcherGame
+        $env:SHAREDCREW_NO_PAUSE = '1'
+        foreach ($operation in 'install','update') {
+            $output = & $cmd 2>&1
+            Check ($LASTEXITCODE -eq 0) "Cross-shell $operation failed: $($output -join ' ')"
+        }
+    } finally {
+        $env:PSModulePath = $oldModules
+        $env:SHAREDCREW_GAME_DIR = $oldGame
+        $env:SHAREDCREW_NO_PAUSE = $oldPause
+    }
+    Check ((Get-FileHash (Join-Path $launcherGame $pluginEntry)).Hash -eq (Get-FileHash $modSource).Hash) 'Cross-shell installation produced a different plugin.'
+    Write-Host 'PASS generated CMD installs and updates with incompatible parent module paths'
 } finally {
     if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($scratch)) -ne $tempRoot -or [IO.Path]::GetFileName($scratch) -notmatch '^SharedCrewInstallerTests-[a-f0-9]{32}$') {
         throw "Unexpected fixture path: $scratch"
@@ -171,5 +214,5 @@ try {
     [IO.Directory]::Delete($scratch, $true)
 }
 
-# The final native command intentionally failed. A completed suite has its own exit status.
+# A completed suite has its own exit status, including when testing error paths.
 exit 0

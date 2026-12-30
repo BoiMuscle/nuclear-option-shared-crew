@@ -1,4 +1,13 @@
 # Installer source and test entry points. New-Installer.ps1 embeds this file in the release CMD.
+function Get-InstallerSha256([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
+        finally { $algorithm.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Test-GameFolder([string]$Path) {
     if (!$Path) { return $false }
     return ([IO.File]::Exists((Join-Path $Path 'NuclearOption.exe')) -and
@@ -116,14 +125,14 @@ function Get-VerifiedPackage([string]$Repository, [string]$Work) {
     $package = Join-Path $Work 'SharedCrew.zip'
     Write-Host "Downloading $($asset.name) from $Repository."
     Save-ReleaseAsset $Repository $asset $result.Token $package
-    if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $expected) { throw 'The downloaded mod failed its SHA-256 check.' }
+    if ((Get-InstallerSha256 $package) -ne $expected) { throw 'The downloaded mod failed its SHA-256 check.' }
     return $package
 }
 
 function Save-BepInEx([string]$Archive) {
     Write-Host 'Downloading BepInEx 5.4.23.6 for Windows x64.'
     Invoke-WebRequest -UseBasicParsing -OutFile $Archive -Uri 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip'
-    if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne '6C57A714A892EFB4E9E1FEF63D608A3391F30EC984031C465404E4EE381A0755') {
+    if ((Get-InstallerSha256 $Archive) -ne '6C57A714A892EFB4E9E1FEF63D608A3391F30EC984031C465404E4EE381A0755') {
         throw 'The downloaded BepInEx archive failed its SHA-256 check.'
     }
 }
@@ -203,7 +212,7 @@ function Install-StagedFiles([string]$GameDir, [string]$Work, [hashtable]$ModFil
             $target = Join-Path $GameDir $relative
             $source = $files[$relative]
             if ([IO.File]::Exists($target)) {
-                if ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $source).Hash) { continue }
+                if ((Get-InstallerSha256 $target) -eq (Get-InstallerSha256 $source)) { continue }
                 if ($files -eq $LoaderFiles) { throw "An existing file conflicts with BepInEx. Your files were preserved: $target" }
             } elseif ([IO.Directory]::Exists($target)) { throw "A directory occupies the intended file path: $target" }
             [pscustomobject]@{ Target = $target; Source = $source; Backup = $null }
